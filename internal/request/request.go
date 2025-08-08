@@ -7,8 +7,18 @@ import (
 	"unicode"
 )
 
+const bufferSize = 8
+
+const (
+	initialized = iota
+	done
+)
+
+type ParserState int
+
 type Request struct {
 	RequestLine RequestLine
+	ParserState ParserState
 }
 
 type RequestLine struct {
@@ -18,50 +28,100 @@ type RequestLine struct {
 }
 
 func RequestFromReader(reader io.Reader) (*Request, error) {
-	var request Request
+	r := Request{
+		ParserState: initialized,
+	}
+	buf := make([]byte, bufferSize)
+	readToIndex := 0
 
-	req, err := io.ReadAll(reader)
-	if err != nil {
-		return nil, err
+	for r.ParserState != done {
+		if len(buf) <= readToIndex {
+			tmpBuf := make([]byte, len(buf)*2)
+			_ = copy(tmpBuf, buf)
+			buf = tmpBuf
+		}
+
+		n, err := reader.Read(buf[readToIndex:])
+		if err != nil {
+			if err == io.EOF {
+				r.ParserState = done
+				break
+			}
+			return nil, err
+		}
+		readToIndex += n
+
+		n, err = r.parse(buf[:readToIndex])
+		if err != nil {
+			return nil, err
+		}
+		if n > 0 {
+			tmpBuf := make([]byte, len(buf)-n)
+			_ = copy(tmpBuf, buf[n:])
+			buf = tmpBuf
+		}
+		readToIndex -= n
 	}
 
-	parts := strings.Split(string(req), "\r\n")
-
-	requestLine, err := parseRequestLine(parts[0])
-	if err != nil {
-		return nil, err
-	}
-
-	request.RequestLine = *requestLine
-	return &request, nil
+	return &r, nil
 }
 
-func parseRequestLine(rl string) (*RequestLine, error) {
-	parts := strings.Split(strings.TrimSpace(rl), " ")
-	if len(parts) != 3 {
-		return nil, errors.New("request line requires 3 parts")
+func (r *Request) parseRequestLine(data []byte) (int, error) {
+	if !strings.Contains(string(data), "\r\n") {
+		return 0, nil
 	}
 
-	methode, target, version := parts[0], parts[1], parts[2]
+	parts := strings.Split(string(data), "\r\n")
+	rl := parts[0]
+
+	n := len(rl) + len("\r\n")
+
+	rlParts := strings.Split(strings.TrimSpace(rl), " ")
+	if len(rlParts) != 3 {
+		return 0, errors.New("request line requires 3 parts")
+	}
+
+	methode, target, version := rlParts[0], rlParts[1], rlParts[2]
 
 	for _, c := range methode {
 		if !unicode.IsUpper(c) {
-			return nil, errors.New("method contains non capital letter")
+			return 0, errors.New("method contains non capital letter")
 		}
 	}
 
 	vParts := strings.Split(version, "/")
 	if len(vParts) != 2 {
-		return nil, errors.New("wrong http-version format")
+		return 0, errors.New("wrong http-version format")
 	}
 	if vParts[1] != "1.1" {
-		return nil, errors.New("only version 1.1 is supported")
+		return 0, errors.New("only version 1.1 is supported")
 	}
 
-	var requestLine RequestLine
-	requestLine.Method = methode 
-	requestLine.RequestTarget = target
-	requestLine.HttpVersion = vParts[1]
+	requestLine := RequestLine{
+		Method:        methode,
+		RequestTarget: target,
+		HttpVersion:   vParts[1],
+	}
+	r.RequestLine = requestLine
 
-	return &requestLine, nil
+	return n, nil
+}
+
+func (r *Request) parse(data []byte) (int, error) {
+	switch r.ParserState {
+	case initialized:
+		n, err := r.parseRequestLine(data)
+		if err != nil {
+			return 0, err
+		}
+		if n == 0 {
+			return 0, nil
+		}
+		r.ParserState = done
+		return n, nil
+	case done:
+		return 0, errors.New("error: trying to read data in a done state")
+	default:
+		return 0, errors.New("error: unknown state")
+	}
 }
