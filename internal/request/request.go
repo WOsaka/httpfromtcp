@@ -41,26 +41,26 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 			buf = tmpBuf
 		}
 
-		n, err := reader.Read(buf[readToIndex:])
+		numBytesRead, err := reader.Read(buf[readToIndex:])
 		if err != nil {
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				r.ParserState = done
 				break
 			}
 			return nil, err
 		}
-		readToIndex += n
+		readToIndex += numBytesRead
 
-		n, err = r.parse(buf[:readToIndex])
+		numBytesParsed, err := r.parse(buf[:readToIndex])
 		if err != nil {
 			return nil, err
 		}
-		if n > 0 {
-			tmpBuf := make([]byte, len(buf)-n)
-			_ = copy(tmpBuf, buf[n:])
+		if numBytesParsed > 0 {
+			tmpBuf := make([]byte, len(buf)-numBytesParsed)
+			_ = copy(tmpBuf, buf[numBytesParsed:])
 			buf = tmpBuf
 		}
-		readToIndex -= n
+		readToIndex -= numBytesParsed
 	}
 
 	return &r, nil

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"log"
 	"net"
+
+	"github.com/WOsaka/httpfromtcp/internal/request"
 )
 
 func main() {
@@ -22,10 +24,14 @@ func main() {
 
 		fmt.Println("Connection accepted")
 
-		lines := getLinesChannel(conn)
-		for line := range lines {
-			fmt.Printf("%s\n", line)
+		req, err := request.RequestFromReader(conn)
+		if err != nil {
+			log.Fatal(err)
 		}
+
+		requestLine := req.RequestLine
+		fmt.Printf("Request line:\n- Method: %s\n- Target: %s\n- Version: %s\n", requestLine.Method, requestLine.RequestTarget, requestLine.HttpVersion)
+
 		fmt.Println("Connection closed")
 	}
 
