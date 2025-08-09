@@ -32,6 +32,11 @@ func main() {
 		requestLine := req.RequestLine
 		fmt.Printf("Request line:\n- Method: %s\n- Target: %s\n- Version: %s\n", requestLine.Method, requestLine.RequestTarget, requestLine.HttpVersion)
 
+		fmt.Println("Headers:")
+		for key, value := range req.Headers {
+			fmt.Printf("- %s: %s\n", key, value)
+		}
+
 		fmt.Println("Connection closed")
 	}
 

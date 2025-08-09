@@ -3,7 +3,6 @@ package request
 import (
 	"errors"
 	"io"
-	"log"
 	"strings"
 	"unicode"
 
@@ -57,7 +56,6 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		}
 		readToIndex += numBytesRead
 
-		log.Println("buf:", buf[:readToIndex])
 		numBytesParsed, err := r.parse(buf[:readToIndex])
 		if err != nil {
 			return nil, err
