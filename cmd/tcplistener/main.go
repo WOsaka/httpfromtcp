@@ -15,7 +15,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer ln.Close()
-	
+
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
