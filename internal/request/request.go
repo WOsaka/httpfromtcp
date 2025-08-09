@@ -57,7 +57,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		}
 		readToIndex += numBytesRead
 
-		log.Println("buf:", buf)
+		log.Println("buf:", buf[:readToIndex])
 		numBytesParsed, err := r.parse(buf[:readToIndex])
 		if err != nil {
 			return nil, err
@@ -78,6 +78,21 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 }
 
 func (r *Request) parse(data []byte) (int, error) {
+	totalBytesParsed := 0
+	for r.ParserState != done {
+		n, err := r.parseSingle(data[totalBytesParsed:])
+		if err != nil {
+			return 0, err
+		}
+		if n == 0 {
+			return totalBytesParsed, nil
+		}
+		totalBytesParsed += n
+	}
+	return totalBytesParsed, nil
+}
+
+func (r *Request) parseSingle(data []byte) (int, error) {
 	switch r.ParserState {
 	case initialized:
 		n, err := r.parseRequestLine(data)
@@ -94,6 +109,9 @@ func (r *Request) parse(data []byte) (int, error) {
 		if err != nil {
 			return 0, err
 		}
+		if n == 0 {
+			return 0, nil
+		}
 		if finished {
 			r.ParserState = done
 		}
@@ -103,10 +121,6 @@ func (r *Request) parse(data []byte) (int, error) {
 	default:
 		return 0, errors.New("error: unknown state")
 	}
-}
-
-func (r *Request) parseSingel(data []byte) (int, error) {
-	return 0, nil
 }
 
 func (r *Request) parseRequestLine(data []byte) (int, error) {

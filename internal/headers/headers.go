@@ -26,7 +26,7 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	n = len(header) + len(CRLF)
 	headerFields := strings.Fields(header)
 	if len(headerFields) != 2 {
-		return 0, false, errors.New("invalid header format")
+		return 0, false, errors.New("invalid header format: expected 'key: value' format")
 	}
 	key, err := parseFieldName(headerFields[0])
 	if err != nil {
