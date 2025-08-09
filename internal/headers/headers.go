@@ -2,6 +2,7 @@ package headers
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"unicode"
 )
@@ -19,7 +20,7 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 		return 0, false, nil
 	}
 	if strings.HasPrefix(string(data), CRLF) {
-		return len("\r\n"), true, nil
+		return len(CRLF), true, nil
 	}
 	header := strings.Split(string(data), CRLF)[0]
 	n = len(header) + len(CRLF)
@@ -32,12 +33,19 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 		return 0, false, err
 	}
 	value := headerFields[1]
-	h[key] = value
+	if v, exists := h[key]; exists {
+		h[key] = fmt.Sprintf("%s, %s", v, value)
+	} else {
+		h[key] = value
+	}
 	return n, false, nil
 }
 
 func parseFieldName(fn string) (string, error) {
-	key, _ := strings.CutSuffix(fn, ":")
+	key, found := strings.CutSuffix(fn, ":")
+	if !found {
+		return "", errors.New("field name must contain ':'")
+	}
 	if len(key) < 1 {
 		return "", errors.New("field-name must have length of at least 1")
 	}

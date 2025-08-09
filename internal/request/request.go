@@ -3,14 +3,18 @@ package request
 import (
 	"errors"
 	"io"
+	"log"
 	"strings"
 	"unicode"
+
+	"github.com/WOsaka/httpfromtcp/internal/headers"
 )
 
-const bufferSize = 8
+const bufferSize = 30
 
 const (
 	initialized = iota
+	parsingHeaders
 	done
 )
 
@@ -19,6 +23,7 @@ type ParserState int
 type Request struct {
 	RequestLine RequestLine
 	ParserState ParserState
+	Headers     headers.Headers
 }
 
 type RequestLine struct {
@@ -30,6 +35,7 @@ type RequestLine struct {
 func RequestFromReader(reader io.Reader) (*Request, error) {
 	r := Request{
 		ParserState: initialized,
+		Headers:     headers.NewHeaders(),
 	}
 	buf := make([]byte, bufferSize)
 	readToIndex := 0
@@ -51,12 +57,17 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		}
 		readToIndex += numBytesRead
 
+		log.Println("buf:", buf)
 		numBytesParsed, err := r.parse(buf[:readToIndex])
 		if err != nil {
 			return nil, err
 		}
 		if numBytesParsed > 0 {
-			tmpBuf := make([]byte, len(buf)-numBytesParsed)
+			size := bufferSize
+			if len(buf) - numBytesParsed > bufferSize {
+				size = len(buf) - numBytesParsed
+			}
+			tmpBuf := make([]byte, size)
 			_ = copy(tmpBuf, buf[numBytesParsed:])
 			buf = tmpBuf
 		}
@@ -64,6 +75,38 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 	}
 
 	return &r, nil
+}
+
+func (r *Request) parse(data []byte) (int, error) {
+	switch r.ParserState {
+	case initialized:
+		n, err := r.parseRequestLine(data)
+		if err != nil {
+			return 0, err
+		}
+		if n == 0 {
+			return 0, nil
+		}
+		r.ParserState = parsingHeaders
+		return n, nil
+	case parsingHeaders:
+		n, finished, err := r.Headers.Parse(data)
+		if err != nil {
+			return 0, err
+		}
+		if finished {
+			r.ParserState = done
+		}
+		return n, nil
+	case done:
+		return 0, errors.New("error: trying to read data in a done state")
+	default:
+		return 0, errors.New("error: unknown state")
+	}
+}
+
+func (r *Request) parseSingel(data []byte) (int, error) {
+	return 0, nil
 }
 
 func (r *Request) parseRequestLine(data []byte) (int, error) {
@@ -105,23 +148,4 @@ func (r *Request) parseRequestLine(data []byte) (int, error) {
 	r.RequestLine = requestLine
 
 	return n, nil
-}
-
-func (r *Request) parse(data []byte) (int, error) {
-	switch r.ParserState {
-	case initialized:
-		n, err := r.parseRequestLine(data)
-		if err != nil {
-			return 0, err
-		}
-		if n == 0 {
-			return 0, nil
-		}
-		r.ParserState = done
-		return n, nil
-	case done:
-		return 0, errors.New("error: trying to read data in a done state")
-	default:
-		return 0, errors.New("error: unknown state")
-	}
 }
