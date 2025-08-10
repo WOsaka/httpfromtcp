@@ -15,6 +15,12 @@ func NewHeaders() Headers {
 	return Headers{}
 }
 
+func (h Headers) Get(key string) (string, bool) {
+	key = strings.ToLower(key)
+	value, found := h[key]
+	return value, found 
+}
+
 func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	if !strings.Contains(string(data), CRLF) {
 		return 0, false, nil

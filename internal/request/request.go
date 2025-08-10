@@ -3,17 +3,20 @@ package request
 import (
 	"errors"
 	"io"
+	// "log"
+	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/WOsaka/httpfromtcp/internal/headers"
 )
 
-const bufferSize = 30
+const bufferSize = 8
 
 const (
 	initialized = iota
 	parsingHeaders
+	parsingBody
 	done
 )
 
@@ -23,6 +26,7 @@ type Request struct {
 	RequestLine RequestLine
 	ParserState ParserState
 	Headers     headers.Headers
+	Body		[]byte
 }
 
 type RequestLine struct {
@@ -72,12 +76,25 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		readToIndex -= numBytesParsed
 	}
 
+	// Case Content-Length > length of Body
+	cl, found := r.Headers.Get("Content-Length")	
+	if found {
+		contentLength, err := strconv.Atoi(cl)
+		if err != nil {
+			return nil, err
+		}
+		if contentLength > len(r.Body) {
+			return nil, errors.New("body is smaller than content length")
+		}
+	}
+
 	return &r, nil
 }
 
 func (r *Request) parse(data []byte) (int, error) {
 	totalBytesParsed := 0
 	for r.ParserState != done {
+		// log.Println("data:", data[totalBytesParsed:])
 		n, err := r.parseSingle(data[totalBytesParsed:])
 		if err != nil {
 			return 0, err
@@ -101,6 +118,7 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 			return 0, nil
 		}
 		r.ParserState = parsingHeaders
+		// log.Println("finished parsing request line")
 		return n, nil
 	case parsingHeaders:
 		n, finished, err := r.Headers.Parse(data)
@@ -111,9 +129,32 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 			return 0, nil
 		}
 		if finished {
+			r.ParserState = parsingBody
+		}
+		// log.Println("finished parsing headers")
+		return n, nil
+	case parsingBody:
+		cl, found := r.Headers.Get("Content-Length")
+		if !found {
+			r.ParserState = done
+			return 0, nil
+		}
+		contentLength, err := strconv.Atoi(cl)
+		if err != nil {
+			return 0, err
+		}
+		r.Body = append(r.Body, data...)
+		if len(r.Body) > contentLength {
+			return 0, errors.New("lenght of Body is greater than Content-Length")
+		}
+		if len(r.Body) < contentLength {
+			return len(data), nil
+		}
+		if len(r.Body) == contentLength {
 			r.ParserState = done
 		}
-		return n, nil
+		// log.Println("finished parsing body")
+		return len(data), nil
 	case done:
 		return 0, errors.New("error: trying to read data in a done state")
 	default:
