@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net"
 	"sync/atomic"
+
+	"github.com/WOsaka/httpfromtcp/internal/response"
 )
 
 type Server struct {
@@ -49,11 +51,17 @@ func (s *Server) listen() {
 }
 
 func (s *Server) handle(conn net.Conn) {
-    response := "HTTP/1.1 200 OK\r\n" +
-        "Content-Type: text/plain\r\n" +
-        "Content-Length: 12\r\n" + 
-        "\r\n" +
-        "Hello World!\n"
-    conn.Write([]byte(response))
+	defer conn.Close()
+	err := response.WriteStatusLine(conn, response.StatusOK)
+	if err != nil {
+		fmt.Println("Error writing status line:", err)
+		return
+	}
+	headers := response.GetDefaultHeaders(0)
+	err = response.WriteHeaders(conn, headers)
+	if err != nil {
+		fmt.Println("Error writing headers:", err)
+		return
+	}
     conn.Close()
 }

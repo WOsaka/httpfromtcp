@@ -18,7 +18,17 @@ func NewHeaders() Headers {
 func (h Headers) Get(key string) (string, bool) {
 	key = strings.ToLower(key)
 	value, found := h[key]
-	return value, found 
+	return value, found
+}
+
+func (h Headers) Set(key string, value string) {
+	key = strings.ToLower(key)
+	v, found := h.Get(key)
+	if found {
+		h[key] = fmt.Sprintf("%s, %s", v, value)
+	} else {
+		h[key] = value
+	}
 }
 
 func (h Headers) Parse(data []byte) (n int, done bool, err error) {
@@ -39,11 +49,7 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 		return 0, false, err
 	}
 	value := headerFields[1]
-	if v, exists := h[key]; exists {
-		h[key] = fmt.Sprintf("%s, %s", v, value)
-	} else {
-		h[key] = value
-	}
+	h.Set(key, value)
 	return n, false, nil
 }
 

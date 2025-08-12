@@ -75,7 +75,7 @@ func TestHeadersParse(t *testing.T) {
 	n, done, err = headers.Parse(data)
 	require.NoError(t, err)
 	require.NotNil(t, headers)
-	assert.Equal(t,"lane-loves-go, prime-loves-zig", headers["set-person"])
+	assert.Equal(t, "lane-loves-go, prime-loves-zig", headers["set-person"])
 	assert.Equal(t, 29, n)
 	assert.False(t, done)
 
@@ -95,4 +95,39 @@ func TestDone(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, 0, n)
 	assert.False(t, done)
+}
+
+func TestHeadersSet(t *testing.T) {
+	// Test: Setting a new header
+	headers := NewHeaders()
+	headers.Set("Content-Type", "application/json")
+	assert.Equal(t, "application/json", headers["content-type"])
+
+	// Test: Appending to an existing header
+	headers.Set("Content-Type", "text/html")
+	assert.Equal(t, "application/json, text/html", headers["content-type"])
+
+	// Test: Case-insensitivity of keys
+	headers.Set("CONTENT-TYPE", "text/plain")
+	assert.Equal(t, "application/json, text/html, text/plain", headers["content-type"])
+}
+
+func TestHeadersGet(t *testing.T) {
+	// Test: Getting an existing header
+	headers := NewHeaders()
+	headers["content-type"] = "application/json"
+	value, found := headers.Get("Content-Type")
+	assert.True(t, found)
+	assert.Equal(t, "application/json", value)
+
+	// Test: Getting a non-existing header
+	value, found = headers.Get("User-Agent")
+	assert.False(t, found)
+	assert.Equal(t, "", value)
+
+	// Test: Case-insensitivity of keys
+	headers["user-agent"] = "curl/7.81.0"
+	value, found = headers.Get("USER-AGENT")
+	assert.True(t, found)
+	assert.Equal(t, "curl/7.81.0", value)
 }
