@@ -11,8 +11,8 @@ type StatusCode int
 
 const (
 	StatusOK                  StatusCode = 200
-	StatusBadRequest          StatusCode = 300
-	StatusInternalServerError StatusCode = 400
+	StatusBadRequest          StatusCode = 400
+	StatusInternalServerError StatusCode = 500
 )
 
 func WriteStatusLine(w io.Writer, statusCode StatusCode) error {
