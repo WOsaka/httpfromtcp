@@ -23,7 +23,7 @@ func WriteStatusLine(w io.Writer, statusCode StatusCode) error {
 			return fmt.Errorf("error writing StatusOk: %w", err)
 		}
 	case StatusBadRequest:
-		_, err := w.Write([]byte("HTTP/1.1 300 Bad Request\n"))
+		_, err := w.Write([]byte("HTTP/1.1 400 Bad Request\n"))
 		if err != nil {
 			return fmt.Errorf("error writing StatusBadRequest: %w", err)
 		}

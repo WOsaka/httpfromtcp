@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bufio"
 	"bytes"
 	"fmt"
 	"io"
@@ -63,23 +62,15 @@ func (s *Server) listen() {
 	}
 }
 
-// Update the handle method to:
-// Parse the request from the connection
-// Create a new empty bytes.Buffer for the handler to write to
-// Call the handler function
-// If the handler errors, write the error to the connection
-// If the handler succeeds:
-// Create new default response headers
-// Write the status line
-// Write the headers
-// Write the response body from the handler's buffer
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
-
-	reader := bufio.NewReader(conn)
-	request, err := request.RequestFromReader(reader)
+	request, err := request.RequestFromReader(conn)
 	if err != nil {
-		fmt.Printf("Error parsing request: %v\n", err)
+		hErr := &HandlerError{
+			StatusCode: response.StatusBadRequest,
+			Message: err.Error(),
+		}
+		writeError(conn, *hErr)
 		return
 	}
 	buf := &bytes.Buffer{}

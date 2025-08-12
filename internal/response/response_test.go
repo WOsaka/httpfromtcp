@@ -19,7 +19,7 @@ func TestWriteStatusLine(t *testing.T) {
 	buf.Reset()
 	err = WriteStatusLine(&buf, StatusBadRequest)
 	assert.NoError(t, err)
-	assert.Equal(t, "HTTP/1.1 300 Bad Request\n", buf.String())
+	assert.Equal(t, "HTTP/1.1 400 Bad Request\n", buf.String())
 
 	// Test: StatusInternalServerError
 	buf.Reset()
