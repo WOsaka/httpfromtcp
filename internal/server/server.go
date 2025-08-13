@@ -1,9 +1,7 @@
 package server
 
 import (
-	"bytes"
 	"fmt"
-	"io"
 	"net"
 	"sync/atomic"
 
@@ -11,7 +9,7 @@ import (
 	"github.com/WOsaka/httpfromtcp/internal/response"
 )
 
-type Handler func(w io.Writer, req *request.Request) *HandlerError
+type Handler func(w *response.Writer, req *request.Request)
 
 type HandlerError struct {
 	Message    string
@@ -64,49 +62,53 @@ func (s *Server) listen() {
 
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
+	writer := &response.Writer{Writer: conn}
+
 	request, err := request.RequestFromReader(conn)
 	if err != nil {
 		hErr := &HandlerError{
 			StatusCode: response.StatusBadRequest,
-			Message: err.Error(),
+			Message:    err.Error(),
 		}
-		writeError(conn, *hErr)
-		return
-	}
-	buf := &bytes.Buffer{}
-
-	if err := s.handler(buf, request); err != nil {
-		writeError(conn, *err)
+		writeError(writer, *hErr)
 		return
 	}
 
-	// Write the status line
-	if err := response.WriteStatusLine(conn, response.StatusOK); err != nil {
-		fmt.Println("Error writing status line:", err)
-		return
-	}
+	s.handler(writer, request)
+	// if hErr != nil {
+	// 	writeError(conn, *hErr)
+	// 	return
+	// }
 
-	// Write the headers
-	headers := response.GetDefaultHeaders(buf.Len())
-	if err := response.WriteHeaders(conn, headers); err != nil {
-		fmt.Println("Error writing headers:", err)
-		return
-	}
+	// buf := bytes.NewBuffer([]byte{})
+	// b := buf.Bytes()
+	// // Write the status line
+	// if err := writer.WriteStatusLine(response.StatusOK); err != nil {
+	// 	fmt.Println("Error writing status line:", err)
+	// 	return
+	// }
 
-	// Write the body
-	if _, err := conn.Write(buf.Bytes()); err != nil {
-		fmt.Println("Error writing body:", err)
-		return
-	}
+	// // Write the headers
+	// headers := response.GetDefaultHeaders(len(b))
+	// if err := writer.WriteHeaders(headers); err != nil {
+	// 	fmt.Println("Error writing headers:", err)
+	// 	return
+	// }
+
+	// // Write the body
+	// if _, err := conn.Write(b); err != nil {
+	// 	fmt.Println("Error writing body:", err)
+	// 	return
+	// }
 }
 
-func writeError(w io.Writer, e HandlerError) error {
-	if err := response.WriteStatusLine(w, response.StatusCode(e.StatusCode)); err != nil {
+func writeError(w *response.Writer, e HandlerError) error {
+	if err := w.WriteStatusLine(e.StatusCode); err != nil {
 		return err
 	}
 
 	headers := response.GetDefaultHeaders(len(e.Message))
-	if err := response.WriteHeaders(w, headers); err != nil {
+	if err := w.WriteHeaders(headers); err != nil {
 		return err
 	}
 	w.Write([]byte(e.Message))

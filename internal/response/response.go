@@ -15,20 +15,34 @@ const (
 	StatusInternalServerError StatusCode = 500
 )
 
-func WriteStatusLine(w io.Writer, statusCode StatusCode) error {
+type WriterState int
+
+const (
+	StatusLineWritten WriterState = iota
+	HeadersWritten
+	BodyWritten
+)
+
+type Writer struct {
+	io.Writer
+	writerState WriterState
+}
+
+
+func (w *Writer) WriteStatusLine(statusCode StatusCode) error {
 	switch statusCode {
 	case StatusOK:
-		_, err := w.Write([]byte("HTTP/1.1 200 OK\n"))
+		_, err := w.Write([]byte(fmt.Sprintf("HTTP/1.1 %d OK\n", StatusOK)))
 		if err != nil {
 			return fmt.Errorf("error writing StatusOk: %w", err)
 		}
 	case StatusBadRequest:
-		_, err := w.Write([]byte("HTTP/1.1 400 Bad Request\n"))
+		_, err := w.Write([]byte(fmt.Sprintf("HTTP/1.1 %d Bad Request\n", StatusBadRequest)))
 		if err != nil {
 			return fmt.Errorf("error writing StatusBadRequest: %w", err)
 		}
 	case StatusInternalServerError:
-		_, err := w.Write([]byte("HTTP/1.1 500 Internal Server Error\n"))
+		_, err := w.Write([]byte(fmt.Sprintf("HTTP/1.1 %d Internal Server Error\n", StatusInternalServerError)))
 		if err != nil {
 			return fmt.Errorf("error writing StatusInternalServerError: %w", err)
 		}
@@ -38,6 +52,7 @@ func WriteStatusLine(w io.Writer, statusCode StatusCode) error {
 			return fmt.Errorf("error writing default: %w", err)
 		}
 	}
+	w.writerState = StatusLineWritten
 	return nil
 }
 
@@ -49,7 +64,10 @@ func GetDefaultHeaders(contentLen int) headers.Headers {
 	return headers
 }
 
-func WriteHeaders(w io.Writer, headers headers.Headers) error {
+func (w *Writer) WriteHeaders(headers headers.Headers) error {
+	if w.writerState != StatusLineWritten {
+		return fmt.Errorf("writer is in invalid state: %v", w.writerState)
+	}
 	cl, _ := headers.Get("Content-Length")
 	c, _ := headers.Get("Connection")
 	ct, _ := headers.Get("Content-Type")
@@ -57,5 +75,18 @@ func WriteHeaders(w io.Writer, headers headers.Headers) error {
 	if err != nil {
 		return fmt.Errorf("err writing headers: %w", err)
 	}
+	w.writerState = HeadersWritten
 	return nil
+}
+
+func (w *Writer) WriteBody(p []byte) (int, error) {
+	if w.writerState != HeadersWritten {
+		return 0, fmt.Errorf("writer is in invalid state: %v", w.writerState)
+	}
+	n, err := w.Write(p)
+	if err != nil {
+		return 0, err
+	}
+	w.writerState = BodyWritten
+	return n, nil
 }

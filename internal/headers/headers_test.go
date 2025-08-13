@@ -131,3 +131,15 @@ func TestHeadersGet(t *testing.T) {
 	assert.True(t, found)
 	assert.Equal(t, "curl/7.81.0", value)
 }
+
+func TestHeadersOverride(t *testing.T) {
+	// Test: Overriding an existing header
+	headers := NewHeaders()
+	headers.Set("Content-Type", "application/json")
+	headers.Override("Content-Type", "text/html")
+	assert.Equal(t, "text/html", headers["content-type"])
+
+	// Test: Overriding a non-existing header
+	headers.Override("User-Agent", "curl/7.81.0")
+	assert.Equal(t, "curl/7.81.0", headers["user-agent"])
+}

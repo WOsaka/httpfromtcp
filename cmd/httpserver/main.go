@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -29,25 +27,50 @@ func main() {
 	log.Println("Server gracefully stopped")
 }
 
-func handler (w io.Writer, req *request.Request) *server.HandlerError {
+func handler(w *response.Writer, req *request.Request) {
+	statusCode := response.StatusOK
+	body := []byte(`
+<html>
+    <head>
+        <title>200 OK</title>
+    </head>
+    <body>
+        <h1>Success!</h1>
+        <p>Your request was an absolute banger.</p>
+    </body>
+</html>
+	`)
 	if req.RequestLine.RequestTarget == "/yourproblem" {
-		return &server.HandlerError{
-			Message: "Your problem is not my problem\n",
-			StatusCode: response.StatusBadRequest,
-		}
+		statusCode = response.StatusBadRequest
+		body = []byte(`
+<html>
+	<head>
+		<title>400 Bad Request</title>
+	</head>
+	<body>
+		<h1>Bad Request</h1>
+		<p>Your request honestly kinda sucked.</p>
+	</body>
+</html>
+		`)
 	}
 	if req.RequestLine.RequestTarget == "/myproblem" {
-		return &server.HandlerError{
-			Message: "Woopsie, my bad\n",
-			StatusCode: response.StatusInternalServerError,
-		}
+		statusCode = response.StatusInternalServerError
+		body = []byte(`
+<html>
+	<head>
+		<title>500 Internal Server Error</title>
+	</head>
+	<body>
+		<h1>Internal Server Error</h1>
+		<p>Okay, you know what? This one is on me.</p>
+	</body>
+</html>
+		`)
 	}
-	resp := "All good, frfr\n" 
-	if _, err := w.Write([]byte(resp)); err != nil {
-		return &server.HandlerError{
-			Message: fmt.Sprintf("Failed to write response: %s", err),
-			StatusCode: response.StatusInternalServerError,
-		}
-	}
-	return nil
+	w.WriteStatusLine(statusCode)
+	headers := response.GetDefaultHeaders(len(body))
+	headers.Override("Content-Type", "text/html")
+	w.WriteHeaders(headers)
+	w.WriteBody(body)
 }

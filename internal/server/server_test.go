@@ -9,9 +9,10 @@ import (
 )
 
 func TestWriteError(t *testing.T) {
-	// Test: Writing an error to io.Writer
+	// Test: Writing an error to response.Writer
 	var buf bytes.Buffer
-	err := writeError(&buf, HandlerError{
+	writer := &response.Writer{Writer: &buf}
+	err := writeError(writer, HandlerError{
 		Message:    "Something went wrong\n",
 		StatusCode: response.StatusInternalServerError,
 	})

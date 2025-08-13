@@ -21,7 +21,7 @@ func (h Headers) Get(key string) (string, bool) {
 	return value, found
 }
 
-func (h Headers) Set(key string, value string) {
+func (h Headers) Set(key, value string) {
 	key = strings.ToLower(key)
 	v, found := h.Get(key)
 	if found {
@@ -29,6 +29,11 @@ func (h Headers) Set(key string, value string) {
 	} else {
 		h[key] = value
 	}
+}
+
+func (h Headers) Override(key, value string) {
+	key = strings.ToLower(key)
+	h[key] = value
 }
 
 func (h Headers) Parse(data []byte) (n int, done bool, err error) {
