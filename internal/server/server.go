@@ -75,31 +75,6 @@ func (s *Server) handle(conn net.Conn) {
 	}
 
 	s.handler(writer, request)
-	// if hErr != nil {
-	// 	writeError(conn, *hErr)
-	// 	return
-	// }
-
-	// buf := bytes.NewBuffer([]byte{})
-	// b := buf.Bytes()
-	// // Write the status line
-	// if err := writer.WriteStatusLine(response.StatusOK); err != nil {
-	// 	fmt.Println("Error writing status line:", err)
-	// 	return
-	// }
-
-	// // Write the headers
-	// headers := response.GetDefaultHeaders(len(b))
-	// if err := writer.WriteHeaders(headers); err != nil {
-	// 	fmt.Println("Error writing headers:", err)
-	// 	return
-	// }
-
-	// // Write the body
-	// if _, err := conn.Write(b); err != nil {
-	// 	fmt.Println("Error writing body:", err)
-	// 	return
-	// }
 }
 
 func writeError(w *response.Writer, e HandlerError) error {

@@ -1,11 +1,16 @@
 package main
 
 import (
+	"fmt"
+	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
+	"github.com/WOsaka/httpfromtcp/internal/headers"
 	"github.com/WOsaka/httpfromtcp/internal/request"
 	"github.com/WOsaka/httpfromtcp/internal/response"
 	"github.com/WOsaka/httpfromtcp/internal/server"
@@ -28,49 +33,100 @@ func main() {
 }
 
 func handler(w *response.Writer, req *request.Request) {
-	statusCode := response.StatusOK
-	body := []byte(`
-<html>
-    <head>
-        <title>200 OK</title>
-    </head>
-    <body>
-        <h1>Success!</h1>
-        <p>Your request was an absolute banger.</p>
-    </body>
-</html>
-	`)
-	if req.RequestLine.RequestTarget == "/yourproblem" {
-		statusCode = response.StatusBadRequest
-		body = []byte(`
-<html>
-	<head>
-		<title>400 Bad Request</title>
-	</head>
-	<body>
-		<h1>Bad Request</h1>
-		<p>Your request honestly kinda sucked.</p>
-	</body>
-</html>
-		`)
+	target := req.RequestLine.RequestTarget
+	if strings.HasPrefix(target, "/httpbin") {
+		proxyHandler(w, req)
+	} else {
+		directResponseHandler(w, req)
 	}
-	if req.RequestLine.RequestTarget == "/myproblem" {
+}
+
+func proxyHandler(w *response.Writer, req *request.Request) {
+	suffix := strings.TrimPrefix(req.RequestLine.RequestTarget, "/httpbin/")
+	url := fmt.Sprintf("https://httpbin.org/%s", suffix)
+	resp, err := http.Get(url)
+	if err != nil {
+		log.Printf("Error fetching from httpbin: %v", err)
+		return
+	}
+
+	w.WriteStatusLine(response.StatusOK)
+	headers := headers.NewHeaders()
+	headers.Set("Content-Type", "text/plain")
+	headers.Set("Transfer-Encoding", "chunked")
+	headers.Set("Connection", "close")
+	w.WriteHeaders(headers)
+
+	buf := make([]byte, 255)
+	defer resp.Body.Close()
+	for {
+		n, err := resp.Body.Read(buf)
+		if n > 0 {
+			// Write only the valid bytes
+			_, writeErr := w.WriteChunkedBody(buf[:n])
+			if writeErr != nil {
+				log.Printf("Error writing chunked body: %v", writeErr)
+				return
+			}
+		}
+		if err != nil {
+			if err != io.EOF {
+				log.Printf("Error reading response body: %v", err)
+			}
+			break // exit loop on EOF or error
+		}
+	}
+	w.WriteChunkedBodyDone()
+}
+
+func directResponseHandler(w *response.Writer, req *request.Request) {
+	var statusCode response.StatusCode
+	var body []byte
+	switch req.RequestLine.RequestTarget {
+	case "/":
+		statusCode = response.StatusOK
+		body = []byte(
+			"<html>\n" +
+				"\t<head>\n" +
+				"\t\t<title>200 OK</title>\n" +
+				"\t</head>\n" +
+				"\t<body>\n" +
+				"\t\t<h1>Success!</h1>\n" +
+				"\t\t<p>Your request was an absolute banger.</p>\n" +
+				"\t</body>\n" +
+				"</html>\n",
+		)
+	case "/yourproblem":
+		statusCode = response.StatusBadRequest
+		body = []byte(
+			"<html>\n" +
+				"\t<head>\n" +
+				"\t\t<title>400 Bad Request</title>\n" +
+				"\t</head>\n" +
+				"\t<body>\n" +
+				"\t\t<h1>Bad Request</h1>\n" +
+				"\t\t<p>Your request honestly kinda sucked.</p>\n" +
+				"\t</body>\n" +
+				"</html>\n",
+		)
+	case "/myproblem":
 		statusCode = response.StatusInternalServerError
-		body = []byte(`
-<html>
-	<head>
-		<title>500 Internal Server Error</title>
-	</head>
-	<body>
-		<h1>Internal Server Error</h1>
-		<p>Okay, you know what? This one is on me.</p>
-	</body>
-</html>
-		`)
+		body = []byte(
+			"<html>\n" +
+				"\t<head>\n" +
+				"\t\t<title>500 Internal Server Error</title>\n" +
+				"\t</head>\n" +
+				"\t<body>\n" +
+				"\t\t<h1>Internal Server Error</h1>\n" +
+				"\t\t<p>Okay, you know what? This one is on me.</p>\n" +
+				"\t</body>\n" +
+				"</html>\n",
+		)
 	}
 	w.WriteStatusLine(statusCode)
 	headers := response.GetDefaultHeaders(len(body))
 	headers.Override("Content-Type", "text/html")
 	w.WriteHeaders(headers)
 	w.WriteBody(body)
+
 }

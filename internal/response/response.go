@@ -3,6 +3,7 @@ package response
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/WOsaka/httpfromtcp/internal/headers"
 )
@@ -28,6 +29,30 @@ type Writer struct {
 	writerState WriterState
 }
 
+func (w *Writer) WriteChunkedBody(p []byte) (int, error) {
+	if w.writerState != HeadersWritten {
+		return 0, fmt.Errorf("writer is in invalid state: %v", w.writerState)
+	}
+	chunk := fmt.Sprintf("%X\r\n%s\r\n", len(p), p)
+	n, err := w.Write([]byte(chunk))
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+func (w *Writer) WriteChunkedBodyDone() (int, error) {
+	if w.writerState != HeadersWritten {
+		return 0, fmt.Errorf("writer is in invalid state: %v", w.writerState)
+	}
+	chunk := "0\r\n\r\n"
+	n, err := w.Write([]byte(chunk))
+	if err != nil {
+		return 0, err
+	}
+	w.writerState = BodyWritten
+	return n, nil
+}
 
 func (w *Writer) WriteStatusLine(statusCode StatusCode) error {
 	switch statusCode {
@@ -68,10 +93,20 @@ func (w *Writer) WriteHeaders(headers headers.Headers) error {
 	if w.writerState != StatusLineWritten {
 		return fmt.Errorf("writer is in invalid state: %v", w.writerState)
 	}
-	cl, _ := headers.Get("Content-Length")
-	c, _ := headers.Get("Connection")
-	ct, _ := headers.Get("Content-Type")
-	_, err := fmt.Fprintf(w, "Content-Length: %s\r\nConnection: %s\r\nContent-Type: %s\r\n\r\n", cl, c, ct)
+	for key, value := range headers {
+		parts := strings.Split(key, "-")
+		for i, part := range parts {
+			if len(part) > 0 {
+				parts[i] = strings.ToUpper(part[:1]) + strings.ToLower(part[1:])
+			}
+		}
+		key = strings.Join(parts, "-")
+		_, err := fmt.Fprintf(w, "%s: %s\r\n", key, value)
+		if err != nil {
+			return fmt.Errorf("err writing headers: %w", err)
+		}
+	}
+	_, err := w.Write([]byte("\r\n")) 
 	if err != nil {
 		return fmt.Errorf("err writing headers: %w", err)
 	}
