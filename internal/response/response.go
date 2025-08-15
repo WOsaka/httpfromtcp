@@ -29,24 +29,41 @@ type Writer struct {
 	writerState WriterState
 }
 
+
 func (w *Writer) WriteChunkedBody(p []byte) (int, error) {
 	if w.writerState != HeadersWritten {
 		return 0, fmt.Errorf("writer is in invalid state: %v", w.writerState)
 	}
-	chunk := fmt.Sprintf("%X\r\n%s\r\n", len(p), p)
-	n, err := w.Write([]byte(chunk))
+	n, err := fmt.Fprintf(w, "%X\r\n%s\r\n", len(p), p)
 	if err != nil {
 		return 0, err
 	}
 	return n, nil
 }
 
+func (w *Writer) WriteTrailers(h headers.Headers) error {
+	if w.writerState != BodyWritten {
+		return fmt.Errorf("writer is in invalid state: %v", w.writerState)
+	}
+	for key, value := range h {
+		key = capitalize(key)
+		_, err := fmt.Fprintf(w, "%s: %s\r\n", key, value)
+		if err != nil {
+			return fmt.Errorf("err writing trailers: %w", err)
+		}
+	}
+	_, err := w.Write([]byte("\r\n"))
+	if err != nil {
+		return fmt.Errorf("err writing trailers: %w", err)
+	}
+	return nil
+}
+
 func (w *Writer) WriteChunkedBodyDone() (int, error) {
 	if w.writerState != HeadersWritten {
 		return 0, fmt.Errorf("writer is in invalid state: %v", w.writerState)
 	}
-	chunk := "0\r\n\r\n"
-	n, err := w.Write([]byte(chunk))
+	n, err := fmt.Fprintf(w, "0\r\n")
 	if err != nil {
 		return 0, err
 	}
@@ -94,19 +111,13 @@ func (w *Writer) WriteHeaders(headers headers.Headers) error {
 		return fmt.Errorf("writer is in invalid state: %v", w.writerState)
 	}
 	for key, value := range headers {
-		parts := strings.Split(key, "-")
-		for i, part := range parts {
-			if len(part) > 0 {
-				parts[i] = strings.ToUpper(part[:1]) + strings.ToLower(part[1:])
-			}
-		}
-		key = strings.Join(parts, "-")
+		key = capitalize(key)
 		_, err := fmt.Fprintf(w, "%s: %s\r\n", key, value)
 		if err != nil {
 			return fmt.Errorf("err writing headers: %w", err)
 		}
 	}
-	_, err := w.Write([]byte("\r\n")) 
+	_, err := w.Write([]byte("\r\n"))
 	if err != nil {
 		return fmt.Errorf("err writing headers: %w", err)
 	}
@@ -124,4 +135,14 @@ func (w *Writer) WriteBody(p []byte) (int, error) {
 	}
 	w.writerState = BodyWritten
 	return n, nil
+}
+
+func capitalize(key string) string {
+	parts := strings.Split(key, "-")
+	for i, part := range parts {
+		if len(part) > 0 {
+			parts[i] = strings.ToUpper(part[:1]) + strings.ToLower(part[1:])
+		}
+	}
+	return strings.Join(parts, "-")
 }

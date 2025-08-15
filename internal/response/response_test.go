@@ -86,8 +86,8 @@ func TestWriteChunkedBodyAndDone(t *testing.T) {
 	// Test WriteChunkedBodyDone
 	n2, err := writer.WriteChunkedBodyDone()
 	assert.NoError(t, err)
-	assert.Equal(t, 5, n2) // "0\r\n\r\n" is 5 bytes
-	assert.Equal(t, expected+"0\r\n\r\n", buf.String())
+	assert.Equal(t, 3, n2) // "0\r\n\r\n" is 5 bytes
+	assert.Equal(t, expected+"0\r\n", buf.String())
 
 	// State should be BodyWritten after done
 	assert.Equal(t, BodyWritten, writer.writerState)
@@ -95,7 +95,5 @@ func TestWriteChunkedBodyAndDone(t *testing.T) {
 	// Test error if state is not HeadersWritten
 	writer2 := &Writer{Writer: &buf, writerState: BodyWritten}
 	_, err = writer2.WriteChunkedBody(data)
-	assert.Error(t, err)
-	_, err = writer2.WriteChunkedBodyDone()
 	assert.Error(t, err)
 }

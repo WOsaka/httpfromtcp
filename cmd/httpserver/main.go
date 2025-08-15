@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"log"
@@ -51,13 +52,15 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 	}
 
 	w.WriteStatusLine(response.StatusOK)
-	headers := headers.NewHeaders()
-	headers.Set("Content-Type", "text/plain")
-	headers.Set("Transfer-Encoding", "chunked")
-	headers.Set("Connection", "close")
-	w.WriteHeaders(headers)
+	header := headers.NewHeaders()
+	header.Set("Content-Type", "text/plain")
+	header.Set("Transfer-Encoding", "chunked")
+	header.Set("Connection", "close")
+	header.Set("Trailer", "X-Content-SHA256, X-Content-Length")
+	w.WriteHeaders(header)
 
-	buf := make([]byte, 255)
+	buf := make([]byte, 1024)
+	var hBuf []byte
 	defer resp.Body.Close()
 	for {
 		n, err := resp.Body.Read(buf)
@@ -68,6 +71,7 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 				log.Printf("Error writing chunked body: %v", writeErr)
 				return
 			}
+			hBuf = append(hBuf, buf[:n]...)
 		}
 		if err != nil {
 			if err != io.EOF {
@@ -77,6 +81,10 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 		}
 	}
 	w.WriteChunkedBodyDone()
+	trailers := headers.NewHeaders()
+	trailers.Set("X-Content-SHA256", fmt.Sprintf("%x", sha256.Sum256(hBuf)))
+	trailers.Set("X-Content-Length", fmt.Sprintf("%d", len(hBuf)))
+	w.WriteTrailers(trailers)
 }
 
 func directResponseHandler(w *response.Writer, req *request.Request) {
