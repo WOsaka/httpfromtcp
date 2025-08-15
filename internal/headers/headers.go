@@ -45,34 +45,30 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	}
 	header := strings.Split(string(data), CRLF)[0]
 	n = len(header) + len(CRLF)
-	headerFields := strings.Fields(header)
-	if len(headerFields) != 2 {
+	key, value, found := strings.Cut(header, ":")
+	if !found {
 		return 0, false, errors.New("invalid header format: expected 'key: value' format")
 	}
-	key, err := parseFieldName(headerFields[0])
+	key, err = parseFieldName(key)
 	if err != nil {
 		return 0, false, err
 	}
-	value := headerFields[1]
+	value = strings.TrimSpace(value)
 	h.Set(key, value)
 	return n, false, nil
 }
 
 func parseFieldName(fn string) (string, error) {
-	key, found := strings.CutSuffix(fn, ":")
-	if !found {
-		return "", errors.New("field name must contain ':'")
-	}
-	if len(key) < 1 {
+	if len(fn) < 1 {
 		return "", errors.New("field-name must have length of at least 1")
 	}
 
-	key = strings.ToLower(key)
+	key := strings.ToLower(fn)
 
 	specialChars := []rune{'!', '#', '$', '%', '&', '\'', '*', '+', '-', '.', '^', '_', '`', '|', '~'}
 	for _, letter := range key {
 		if unicode.IsDigit(letter) ||
-			unicode.IsLetter(letter) || containsRune(specialChars, letter) {
+			unicode.IsLetter(letter) || containsRune(specialChars, letter) && !unicode.IsSpace(letter){
 			continue
 		}
 		return "", errors.New("invalid character in field-name")

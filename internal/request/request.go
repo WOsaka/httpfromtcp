@@ -3,7 +3,6 @@ package request
 import (
 	"errors"
 	"io"
-	// "log"
 	"strconv"
 	"strings"
 	"unicode"
@@ -118,7 +117,6 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 			return 0, nil
 		}
 		r.ParserState = parsingHeaders
-		// log.Println("finished parsing request line")
 		return n, nil
 	case parsingHeaders:
 		n, finished, err := r.Headers.Parse(data)
@@ -131,7 +129,6 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 		if finished {
 			r.ParserState = parsingBody
 		}
-		// log.Println("finished parsing headers")
 		return n, nil
 	case parsingBody:
 		cl, found := r.Headers.Get("Content-Length")
@@ -153,7 +150,6 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 		if len(r.Body) == contentLength {
 			r.ParserState = done
 		}
-		// log.Println("finished parsing body")
 		return len(data), nil
 	case done:
 		return 0, errors.New("error: trying to read data in a done state")

@@ -37,9 +37,25 @@ func handler(w *response.Writer, req *request.Request) {
 	target := req.RequestLine.RequestTarget
 	if strings.HasPrefix(target, "/httpbin") {
 		proxyHandler(w, req)
+	} else if target == "/video" {
+		videoHandler(w, req)
 	} else {
 		directResponseHandler(w, req)
 	}
+}
+
+func videoHandler(w *response.Writer, _ *request.Request) {
+	video, err := os.ReadFile("/home/oskar/workdir/github.com/WOsaka/httpfromtcp/assets/vim.mp4")
+	if err != nil {
+		log.Printf("Error opening file: %v", err)
+		return
+	}
+
+	w.WriteStatusLine(response.StatusOK)
+	header := response.GetDefaultHeaders(len(video))	
+	header.Override("Content-Type", "video/mp4")
+	w.WriteHeaders(header)
+	w.WriteBody(video)
 }
 
 func proxyHandler(w *response.Writer, req *request.Request) {
